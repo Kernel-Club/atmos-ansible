@@ -1,0 +1,51 @@
+# Clean-up after a deploy of the Jenkins platform. Runs only when the new version answers.
+
+# docker images lists the newest first, so the first lines are the images to keep.
+- name: List the images of the Jenkins platform, newest first
+  ansible.builtin.command:
+    cmd: "docker images atmos-jenkins --format '{% raw %}{{.Repository}}:{{.Tag}}{% endraw %}'"
+  register: jenkins_images
+  changed_when: false   # only reads
+  check_mode: false     # also runs with --check, so the plan can be seen
+
+# Everything after the kept ones. The running image is never removed, even after a rollback
+# to an older version (then it is not among the newest).
+- name: Remove the older images of the Jenkins platform
+  community.docker.docker_image:
+    name: "{{ item }}"
+    state: absent
+  loop: "{{ jenkins_images.stdout_lines[jenkins_images_kept:] | difference([jenkins_image]) }}"
+
+# Build cache not used by any image: old layers of the platform and of the application images.
+- name: Remove the unused build cache
+  ansible.builtin.command:
+    cmd: docker builder prune --force
+  register: jenkins_build_cache
+  # The output lists the removed records, then a total line; only the total line means nothing was removed.
+  changed_when: jenkins_build_cache.stdout_lines | length > 1
+
+
+- name: Find the workspaces
+  ansible.builtin.find:
+    paths: "{{ jenkins_home_path }}/workspace"
+    file_type: directory
+  register: jenkins_workspaces
+
+- name: Find the jobs
+  ansible.builtin.find:
+    paths: "{{ jenkins_home_path }}/jobs"
+    file_type: directory
+  register: jenkins_jobs
+
+# A workspace folder is <job>, <job>@tmp or <job>@script. Jenkins keeps it when a job is deleted.
+# Guard: if no job is found at all (wrong path), nothing is removed.
+- name: Remove the workspaces of deleted jobs
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ jenkins_workspaces.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when:
+    - jenkins_jobs.matched > 0
+    - (item.path | basename | regex_replace('@.*$', '')) not in (jenkins_jobs.files | map(attribute='path') | map('basename') | list)

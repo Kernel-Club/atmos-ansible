@@ -117,3 +117,8 @@
     port: "{{ jenkins_port | string }}"
     src: "{{ hostvars[traefik_host].ansible_host }}"
     comment: Jenkins through Traefik
+
+# After the new version answers: remove old images of the platform, unused build cache
+# and workspaces of deleted jobs (a full disk stops the builds).
+- name: Clean up after the deploy
+  ansible.builtin.import_tasks: cleanup.yml
