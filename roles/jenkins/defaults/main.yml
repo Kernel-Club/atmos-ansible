@@ -16,3 +16,10 @@ jenkins_secrets:
 # Memory: container limit and JVM heap inside it. Image builds run in separate containers.
 jenkins_memory_limit: 1g
 jenkins_java_opts: -Xmx768m
+
+# Images of the platform kept on the server: the running one and the previous ones for a rollback.
+jenkins_images_kept: 3
+
+# Data of the volume jenkins_home on the server (jobs, builds, workspaces).
+jenkins_home_path: /var/lib/docker/volumes/jenkins_home/_data
+
