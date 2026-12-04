@@ -2,8 +2,8 @@
 # so Ansible writes them to /etc/hosts. The address is taken from the inventory (or ip, for the Mac itself).
 
 lan_names:
-  - host: "{{ app_host }}"          # Traefik in the cluster
-    names: ["{{ atmos_domain }}"]
+  - host: "{{ app_host }}"          # Traefik in the cluster (namespaces prod and dev)
+    names: ["{{ atmos_domain }}", "dev.{{ atmos_domain }}"]   # prod and dev
   - host: "{{ traefik_host }}"      # Traefik in front of Jenkins and Nexus
     names: ["{{ jenkins_name }}", "{{ nexus_name }}"]
   - ip: 127.0.0.1                   # the Mac itself: Grafana of the monitoring (Docker Desktop)
