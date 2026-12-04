@@ -1,0 +1,9 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    url: http://prometheus:9090   # container name in the network atmos-monitoring
+    isDefault: true
+    jsonData:
+      # Scrape interval of Prometheus: rate() panels need at least two samples in their window.
+      timeInterval: 1m

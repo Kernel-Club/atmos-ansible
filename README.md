@@ -62,6 +62,7 @@ Layers: Vagrant on the host PC creates the VMs, Ansible on the Mac configures ev
 | `roles/traefik/` | `nexus-traefik`: Traefik container, HTTPS routes for Jenkins, Nexus and the registry |
 | `roles/jenkins/` | `jenkins`: Jenkins container built from a pinned version of `atmos-jenkins`, secrets from Ansible Vault, trust of the private CA |
 | `roles/k3s/` | `k8s-cp` (server), `k8s-w1` (agent): pinned k3s, `ufw` ports of the cluster, trust of the private CA, access to the registry, Traefik limits, kubeconfig on the Mac |
+| `roles/monitoring/` | Mac: Prometheus, Alertmanager and Grafana as containers of Docker Desktop; secrets from Ansible Vault as files in `~/.atmos/monitoring` |
 | `site.yml` | Applies everything in order; one tag per play |
 | `vault-pass.sh` | Reads the Ansible Vault password from the macOS Keychain |
 
@@ -74,10 +75,11 @@ Layers: Vagrant on the host PC creates the VMs, Ansible on the Mac configures ev
 | Host PC | OpenSSH Server: key login only (`PasswordAuthentication no`), firewall rule for port 22 only from the Mac, network profile Private |
 | Host PC | VirtualBox machine folder on drive D: (`VBoxManage setproperty machinefolder "D:\VirtualBox VMs"`); VM disks are dynamic, 64 GB each |
 | Host PC | A clone of this repository (only `git pull`, all changes on the Mac) |
-| Host PC | windows_exporter 0.32.1 (metrics of the PC for Prometheus), pinned with `winget pin`; firewall rule `windows_exporter from the k3s nodes`: TCP 9182 only from `k8s-cp` and `k8s-w1`, profile Private |
+| Host PC | windows_exporter 0.32.1 (metrics of the PC for Prometheus), pinned with `winget pin`; firewall rule `windows_exporter from the metrics clients`: TCP 9182 only from the Mac (Ethernet and Wi-Fi addresses), profile Private |
 | Router | DHCP pool outside the server addresses .51–.54; DHCP reservations for the Mac and the host PC |
 | Mac | Ansible 14.6.0 (core 2.21.6), pinned with `brew pin` |
 | Mac | kubectl 1.37.2 and Helm 4.3.2, pinned with `brew pin`; Homebrew before Docker Desktop in `PATH` (Docker Desktop ships its own kubectl) |
+| Mac | Docker Desktop (running during a session: the monitoring runs in it) |
 | Mac | SSH key `~/.ssh/atmos_admin` for the host PC and the servers |
 | Mac | Ansible Vault password in the macOS Keychain (service `atmos-ansible-vault`); a backup copy outside the Mac |
 | Mac | Backup of `~/.atmos/pki/ca.key` and `ca.crt` outside the Mac (created by `site.yml` on the first run) |
@@ -92,12 +94,13 @@ vagrant halt k8s-w1 && vagrant halt k8s-cp && vagrant halt jenkins && vagrant ha
 # Mac
 ansible-playbook site.yml --ask-become-pass                       # configure the Mac and all servers
 ansible-playbook site.yml --check --diff --ask-become-pass        # show the changes, change nothing
-ansible-playbook site.yml --tags traefik                          # one part only (tags: mac, pki, common, docker, nexus, traefik, jenkins, k3s)
+ansible-playbook site.yml --tags traefik                          # one part only (tags: mac, pki, common, docker, nexus, traefik, jenkins, k3s, monitoring)
 ansible-playbook site.yml --limit k8s-w1                          # one server only
 ansible all -m ping                                               # access check
 ```
 
 - Running `site.yml` again changes nothing on a correct server.
+- Monitoring on the Mac (Docker Desktop must run): Grafana `https://grafana.atmos.lan` (user `admin`, password `vault_grafana_admin_password`), Prometheus `http://localhost:9090`, Alertmanager `http://localhost:9093`. The servers allow their metrics only from the Mac (`metrics_clients` in `group_vars/all/monitoring.yml`). Test the Telegram channel: `curl -X POST http://localhost:9093/api/v2/alerts -H 'Content-Type: application/json' -d '[{"labels":{"alertname":"TestAlert","server":"mac"}}]'`; FIRING arrives in about 30 seconds, RESOLVED after 5 minutes.
 - `--ask-become-pass` is the sudo password of the Mac (the plays on the Mac change `/etc/hosts`); runs limited to the servers do not need it.
 - `vagrant halt` with several names stops them in `Vagrantfile` order, so the reverse order needs one call per server.
 - After `vagrant up`, wait about a minute before Ansible: the bridged network of a VM becomes reachable after it reports "ready".

@@ -36,13 +36,15 @@
   changed_when: true
   no_log: true
 
+# 401: wrong password. 429: Nexus blocks the user after too many failed logins (for example a client
+# with an old password), so the password cannot be checked; it is reset by the admin in both cases.
 - name: Check the users and their passwords from Ansible Vault
   ansible.builtin.uri:
     url: "{{ nexus_api }}/repositories"
     user: "{{ item.id }}"
     password: "{{ item.password }}"
     force_basic_auth: true
-    status_code: [200, 401]
+    status_code: [200, 401, 429]
   loop: "{{ nexus_users }}"
   loop_control:
     label: "{{ item.id }}"
@@ -99,7 +101,7 @@
   loop_control:
     label: "{{ item.item.id }}"
   when:
-    - item.status == 401
+    - item.status in [401, 429]
     - item.item.id in (nexus_existing_users.json | map(attribute='userId') | list)
   changed_when: true
   no_log: true

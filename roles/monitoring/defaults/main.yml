@@ -1,0 +1,34 @@
+# Monitoring of the platform on the Mac: Prometheus, Alertmanager and Grafana as containers of Docker Desktop.
+# Runs only during sessions (like the servers), outside the servers it watches.
+
+monitoring_dir: "{{ lookup('env', 'HOME') }}/.atmos/monitoring"   # configuration and secrets, outside the repository
+monitoring_network: atmos-monitoring                              # Docker network: Grafana reaches Prometheus by name
+
+# Docker Desktop socket of the Mac user (no sudo needed).
+monitoring_docker_host: "unix://{{ lookup('env', 'HOME') }}/.docker/run/docker.sock"
+
+# Images (versions as they ran in the cluster before the move).
+monitoring_prometheus_image: "prom/prometheus:{{ prometheus_version }}"
+monitoring_alertmanager_image: "prom/alertmanager:{{ alertmanager_version }}"
+monitoring_grafana_image: "grafana/grafana:{{ grafana_version }}"
+
+# Prometheus keeps 15 days or 5 GB, whichever comes first (disk of the Mac, not of k8s-w1).
+monitoring_retention_time: 15d
+monitoring_retention_size: 5GB
+
+# Kubernetes API server: one door into the cluster for discovery and scrapes (proxy of the API server).
+monitoring_k8s_api: "{{ hostvars[groups['k3s_server'][0]].ansible_host }}:6443"
+# kubeconfig on the Mac (placed by the k3s role); the CA of the cluster is read from it.
+monitoring_kubeconfig: "{{ lookup('env', 'HOME') }}/.kube/atmos.yaml"
+
+# Community dashboards from grafana.com (revision pinned). input: name of the data source input in the dashboard.
+monitoring_dashboards:
+  - {name: servers, id: 1860, revision: 46}     # Node Exporter Full
+  - {name: cluster, id: 15757, revision: 43}    # Kubernetes / Views / Global
+  - {name: nodes, id: 15759, revision: 40}      # Kubernetes / Views / Nodes
+  - {name: pods, id: 15760, revision: 41}       # Kubernetes / Views / Pods
+  - {name: host-pc, id: 24390, revision: 4}     # Windows Exporter Dashboard 2025 (input DS_PROMETHEUS_MSP)
+  - {name: docker, id: 21040, revision: 1}      # Docker daemon metrics
+  - {name: traefik, id: 17346, revision: 9}     # Traefik Official Standalone Dashboard
+  - {name: jenkins, id: 9964, revision: 1}      # Jenkins: Performance and Health Overview
+  - {name: nexus, id: 16459, revision: 1}       # Infra / Nexus (input DS_PROMETHEUS-DEV)

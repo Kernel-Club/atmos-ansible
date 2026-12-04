@@ -69,11 +69,11 @@
     state: started
     enabled: true
 
-- name: Allow the Docker metrics port from the cluster nodes (Prometheus)
+- name: Allow the Docker metrics port from the metrics clients (Prometheus)
   community.general.ufw:
     rule: allow
     proto: tcp
     port: "{{ docker_metrics_port | string }}"
-    src: "{{ hostvars[item].ansible_host }}"
+    src: "{{ item }}"
     comment: Docker metrics for Prometheus
-  loop: "{{ groups['k3s'] }}"
+  loop: "{{ metrics_clients }}"

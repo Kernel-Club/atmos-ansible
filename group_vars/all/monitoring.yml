@@ -1,0 +1,2 @@
+# Addresses that may read the metrics of the servers: the Prometheus on the Mac (role monitoring).
+metrics_clients: "{{ admin_ips }}"

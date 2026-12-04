@@ -5,7 +5,8 @@
 #   1. the Mac: names in /etc/hosts and the CA (Traefik and jenkins copy the CA files from the Mac);
 #   2. common on all servers (firewall, metrics, registry name), then Docker;
 #   3. Nexus before Traefik (Traefik routes to it), Traefik before Jenkins (Jenkins is reached through it);
-#   4. the k3s server before the agent (the agent joins the server).
+#   4. the k3s server before the agent (the agent joins the server);
+#   5. the monitoring on the Mac last (it reads the kubeconfig and watches everything above; Docker Desktop must run).
 # Tags run one part only, for example: ansible-playbook site.yml --tags traefik
 
 - name: Mac - names of the platform
@@ -19,7 +20,7 @@
         marker: "# {mark} ATMOS (managed by Ansible)"
         block: |
           {% for entry in lan_names %}
-          {{ hostvars[entry.host].ansible_host }} {{ entry.names | join(' ') }}
+          {{ entry.ip if entry.ip is defined else hostvars[entry.host].ansible_host }} {{ entry.names | join(' ') }}
           {% endfor %}
 
 - name: Mac - CA and server certificate
@@ -76,3 +77,9 @@
   become: true
   roles:
     - k3s
+
+- name: Mac - monitoring (Prometheus, Alertmanager, Grafana in Docker Desktop)
+  hosts: admin
+  tags: monitoring
+  roles:
+    - monitoring

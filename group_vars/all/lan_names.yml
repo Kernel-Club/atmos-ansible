@@ -1,8 +1,10 @@
 # Names of the platform in the home network. There is no DNS server,
-# so Ansible writes them to /etc/hosts. The address is taken from the inventory.
+# so Ansible writes them to /etc/hosts. The address is taken from the inventory (or ip, for the Mac itself).
 
 lan_names:
   - host: "{{ app_host }}"          # Traefik in the cluster
-    names: ["{{ atmos_domain }}", "grafana.{{ atmos_domain }}"]
+    names: ["{{ atmos_domain }}"]
   - host: "{{ traefik_host }}"      # Traefik in front of Jenkins and Nexus
     names: ["{{ jenkins_name }}", "{{ nexus_name }}"]
+  - ip: 127.0.0.1                   # the Mac itself: Grafana of the monitoring (Docker Desktop)
+    names: ["{{ grafana_name }}"]

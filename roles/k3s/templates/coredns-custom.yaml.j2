@@ -1,6 +1,6 @@
 # Managed by Ansible (roles/k3s). Pods do not read /etc/hosts of the node,
 # so the names served by Traefik on nexus-traefik are added to CoreDNS of the cluster:
-# the registry (Flux, Prometheus for Nexus) and Jenkins (Prometheus).
+# the registry (Flux) and Jenkins.
 apiVersion: v1
 kind: ConfigMap
 metadata:
