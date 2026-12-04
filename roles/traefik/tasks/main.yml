@@ -62,11 +62,11 @@
     comment: Docker registry (Traefik)
   loop: "{{ traefik_registry_clients }}"
 
-- name: Allow the Traefik metrics port from the cluster nodes (Prometheus)
+- name: Allow the Traefik metrics port from the metrics clients (Prometheus)
   community.general.ufw:
     rule: allow
     proto: tcp
     port: "{{ traefik_metrics_port | string }}"
-    src: "{{ hostvars[item].ansible_host }}"
+    src: "{{ item }}"
     comment: Traefik metrics for Prometheus
-  loop: "{{ groups['k3s'] }}"
+  loop: "{{ metrics_clients }}"

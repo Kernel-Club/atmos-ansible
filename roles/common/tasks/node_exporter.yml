@@ -1,4 +1,4 @@
-# node-exporter: metrics of the server on port 9100, scraped by Prometheus in the cluster.
+# node-exporter: metrics of the server on port 9100, scraped by Prometheus.
 # Binary of the pinned version from GitHub, checked against the official checksums.
 
 - name: Create the node-exporter system user
@@ -55,11 +55,11 @@
     enabled: true
     daemon_reload: true
 
-- name: Allow the node-exporter port from the cluster nodes (Prometheus)
+- name: Allow the node-exporter port from the metrics clients (Prometheus)
   community.general.ufw:
     rule: allow
     proto: tcp
     port: "{{ common_node_exporter_port | string }}"
-    src: "{{ hostvars[item].ansible_host }}"
+    src: "{{ item }}"
     comment: node-exporter for Prometheus
-  loop: "{{ groups['k3s'] }}"
+  loop: "{{ metrics_clients }}"

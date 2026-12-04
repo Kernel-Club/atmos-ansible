@@ -10,5 +10,8 @@ jenkins_name: "jenkins.{{ atmos_domain }}"
 jenkins_port: 8080
 
 nexus_name: "nexus.{{ atmos_domain }}"
+grafana_name: "grafana.{{ atmos_domain }}"   # Grafana on the Mac (role monitoring)
 nexus_http_port: 8081               # web interface and REST API (only on 127.0.0.1)
 nexus_registry_port: 8082           # Docker hosted repository (only on 127.0.0.1)
+
+host_pc_ip: 192.168.0.226           # host PC (Windows, VirtualBox): windows_exporter for Prometheus

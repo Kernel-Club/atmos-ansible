@@ -43,7 +43,7 @@ nexus_roles:
     description: Pull images from {{ nexus_docker_repository }} (cluster, Flux)
     actions: [browse, read]
   - id: atmos-metrics
-    description: Read the Prometheus metrics of Nexus (Prometheus in the cluster)
+    description: Read the Prometheus metrics of Nexus (Prometheus)
     privileges: [nx-metrics-all]
 
 nexus_users:

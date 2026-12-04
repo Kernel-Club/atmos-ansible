@@ -1,0 +1,161 @@
+# Monitoring on the Mac. Docker Desktop must be running (checked first).
+
+- name: Check that Docker Desktop is running
+  community.docker.docker_host_info:
+    docker_host: "{{ monitoring_docker_host }}"
+  check_mode: false   # read-only
+  changed_when: false
+
+- name: Create the monitoring directories (only the Mac user can read them)
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}/{{ item }}"
+    state: directory
+    mode: "0700"
+  loop: [prometheus, prometheus/secrets, alertmanager, alertmanager/secrets, grafana, grafana/provisioning/datasources, grafana/provisioning/dashboards, grafana/dashboards, grafana/tls]
+
+# Secrets as files, read by the containers (never in environment variables or in Git).
+- name: Place the secrets from Ansible Vault and the cluster CA
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ monitoring_dir }}/{{ item.dest }}"
+    mode: "0600"
+  loop:
+    - {dest: prometheus/secrets/k8s-token, content: "{{ vault_external_prometheus_token }}"}
+    - {dest: prometheus/secrets/k8s-ca.crt, content: "{{ (lookup('file', monitoring_kubeconfig) | from_yaml).clusters[0].cluster['certificate-authority-data'] | b64decode }}"}
+    - {dest: prometheus/secrets/atmos-ca.crt, content: "{{ lookup('file', pki_ca_cert) }}\n"}
+    - {dest: prometheus/secrets/nexus-password, content: "{{ vault_nexus_metrics_password }}"}
+    - {dest: alertmanager/secrets/telegram-token, content: "{{ vault_telegram_bot_token }}"}
+  loop_control:
+    label: "{{ item.dest }}"
+  no_log: true
+  notify: [Restart Prometheus, Restart Alertmanager]
+
+- name: Place the configuration of Prometheus
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: "{{ monitoring_dir }}/prometheus/prometheus.yml"
+    mode: "0600"
+  notify: Restart Prometheus
+
+- name: Place the alert rules
+  ansible.builtin.copy:
+    src: rules.yml
+    dest: "{{ monitoring_dir }}/prometheus/rules.yml"
+    mode: "0600"
+  notify: Restart Prometheus
+
+- name: Place the configuration of Alertmanager
+  ansible.builtin.copy:
+    src: alertmanager.yml
+    dest: "{{ monitoring_dir }}/alertmanager/alertmanager.yml"
+    mode: "0600"
+  notify: Restart Alertmanager
+
+- name: Place the data source and the dashboard provider of Grafana
+  ansible.builtin.copy:
+    src: "grafana-{{ item }}.yml"
+    dest: "{{ monitoring_dir }}/grafana/provisioning/{{ item }}/{{ item }}.yml"
+    mode: "0600"
+  loop: [datasources, dashboards]
+  notify: Restart Grafana
+
+- name: Download the dashboards from grafana.com (once per pinned revision)
+  ansible.builtin.get_url:
+    url: "https://grafana.com/api/dashboards/{{ item.id }}/revisions/{{ item.revision }}/download"
+    dest: "{{ monitoring_dir }}/grafana/dashboards/{{ item.name }}-{{ item.revision }}.json"
+    mode: "0600"
+  loop: "{{ monitoring_dashboards }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Restart Grafana
+
+# The dashboards ask for their data source as an input (${DS_...}); provisioning has no inputs, so name it.
+- name: Point the dashboards to the data source Prometheus
+  ansible.builtin.replace:
+    path: "{{ monitoring_dir }}/grafana/dashboards/{{ item.name }}-{{ item.revision }}.json"
+    regexp: '\$\{DS_[A-Z_-]+\}'
+    replace: Prometheus
+  loop: "{{ monitoring_dashboards }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Restart Grafana
+
+- name: Create the Docker network of the monitoring
+  community.docker.docker_network:
+    docker_host: "{{ monitoring_docker_host }}"
+    name: "{{ monitoring_network }}"
+
+# Ports only on 127.0.0.1: the web interfaces are for the Mac itself.
+- name: Start Prometheus
+  community.docker.docker_container:
+    docker_host: "{{ monitoring_docker_host }}"
+    name: prometheus
+    image: "{{ monitoring_prometheus_image }}"
+    restart_policy: unless-stopped
+    networks: [{name: "{{ monitoring_network }}"}]
+    published_ports: ["127.0.0.1:9090:9090"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time={{ monitoring_retention_time }}
+      - --storage.tsdb.retention.size={{ monitoring_retention_size }}
+    # No DNS server in the home network: the names behind Traefik, as in /etc/hosts of the Mac.
+    etc_hosts:
+      "{{ jenkins_name }}": "{{ hostvars[traefik_host].ansible_host }}"
+      "{{ nexus_name }}": "{{ hostvars[traefik_host].ansible_host }}"
+    volumes:
+      - "{{ monitoring_dir }}/prometheus:/etc/prometheus:ro"
+      - prometheus-data:/prometheus
+
+- name: Start Alertmanager
+  community.docker.docker_container:
+    docker_host: "{{ monitoring_docker_host }}"
+    name: alertmanager
+    image: "{{ monitoring_alertmanager_image }}"
+    restart_policy: unless-stopped
+    networks: [{name: "{{ monitoring_network }}"}]
+    published_ports: ["127.0.0.1:9093:9093"]
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    volumes:
+      - "{{ monitoring_dir }}/alertmanager:/etc/alertmanager:ro"
+      - alertmanager-data:/alertmanager   # silences survive a restart
+
+# Certificate of the platform (*.atmos.lan) for HTTPS of Grafana; the Mac already trusts the CA.
+- name: Place the server certificate and key for Grafana
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ monitoring_dir }}/grafana/tls/{{ item.dest }}"
+    mode: "0600"
+  loop:
+    - {src: "{{ pki_server_cert }}", dest: server.crt}
+    - {src: "{{ pki_server_key }}", dest: server.key}
+  loop_control:
+    label: "{{ item.dest }}"
+  notify: Restart Grafana
+
+# Grafana has no volume: the data source and the dashboards are provisioned, so a new container comes up configured.
+# https://grafana.atmos.lan: the name points to 127.0.0.1 (/etc/hosts of the Mac), port 443 only on 127.0.0.1.
+- name: Start Grafana
+  community.docker.docker_container:
+    docker_host: "{{ monitoring_docker_host }}"
+    name: grafana
+    image: "{{ monitoring_grafana_image }}"
+    restart_policy: unless-stopped
+    networks: [{name: "{{ monitoring_network }}"}]
+    published_ports: ["127.0.0.1:443:3000"]
+    env:
+      GF_SERVER_PROTOCOL: https
+      GF_SERVER_DOMAIN: "{{ grafana_name }}"
+      GF_SERVER_ROOT_URL: "https://{{ grafana_name }}/"
+      GF_SERVER_CERT_FILE: /etc/grafana/tls/server.crt
+      GF_SERVER_CERT_KEY: /etc/grafana/tls/server.key
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: "{{ vault_grafana_admin_password }}"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"   # no apps installed at start: not used
+    volumes:
+      - "{{ monitoring_dir }}/grafana/provisioning:/etc/grafana/provisioning:ro"
+      - "{{ monitoring_dir }}/grafana/dashboards:/var/lib/grafana/dashboards:ro"
+      - "{{ monitoring_dir }}/grafana/tls:/etc/grafana/tls:ro"
+  no_log: true   # the environment holds the admin password
