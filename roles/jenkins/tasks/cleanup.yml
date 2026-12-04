@@ -37,7 +37,10 @@
     file_type: directory
   register: jenkins_jobs
 
-# A workspace folder is <job>, <job>@tmp or <job>@script. Jenkins keeps it when a job is deleted.
+# A workspace folder is <job>, <job>@tmp or <job>@script; a branch or PR of a multibranch job has
+# <job>_<branch> (for example CICDelivery_develop, CICDelivery_PR-12). The part before @ and _ is the job,
+# so job names have no _. Jenkins keeps the folder when a job is deleted; branch folders of a live
+# multibranch job are removed by Jenkins itself when the branch or PR is gone.
 # Guard: if no job is found at all (wrong path), nothing is removed.
 - name: Remove the workspaces of deleted jobs
   ansible.builtin.file:
@@ -48,4 +51,4 @@
     label: "{{ item.path | basename }}"
   when:
     - jenkins_jobs.matched > 0
-    - (item.path | basename | regex_replace('@.*$', '')) not in (jenkins_jobs.files | map(attribute='path') | map('basename') | list)
+    - (item.path | basename | regex_replace('@.*$', '') | regex_replace('_.*$', '')) not in (jenkins_jobs.files | map(attribute='path') | map('basename') | list)
