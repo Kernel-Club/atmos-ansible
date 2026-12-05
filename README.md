@@ -1,6 +1,6 @@
 # atmos-ansible
 
-Vagrant and Ansible for the on-premise platform of **Atmos**: creates the servers in VirtualBox and configures everything inside them.
+Vagrant and Ansible for **Atmos** on-premise: creates the servers in VirtualBox, configures everything inside them and runs the monitoring on the Mac.
 
 ```mermaid
 flowchart TB
@@ -99,6 +99,7 @@ ansible-playbook site.yml --limit k8s-w1                          # one server o
 ansible all -m ping                                               # access check
 ```
 
+- **Order:** start the servers, then Docker Desktop (monitoring); stop Docker Desktop first, then the servers. Otherwise every stopped server raises an alert.
 - Running `site.yml` again changes nothing on a correct server.
 - Monitoring on the Mac (Docker Desktop must run): Grafana `https://grafana.atmos.lan` (user `admin`, password `vault_grafana_admin_password`), Prometheus `http://localhost:9090`, Alertmanager `http://localhost:9093`. The servers allow their metrics only from the Mac (`metrics_clients` in `group_vars/all/monitoring.yml`). Test the Telegram channel: `curl -X POST http://localhost:9093/api/v2/alerts -H 'Content-Type: application/json' -d '[{"labels":{"alertname":"TestAlert","server":"mac"}}]'`; FIRING arrives in about 30 seconds, RESOLVED after 5 minutes.
 - `--ask-become-pass` is the sudo password of the Mac (the plays on the Mac change `/etc/hosts`); runs limited to the servers do not need it.
@@ -127,7 +128,7 @@ Nexus users: `jenkins-push` (push and pull) and `cluster-pull` (pull only) on th
 - **New platform version:** tag `atmos-jenkins`, set `jenkins_platform_version` to the tag, run `ansible-playbook site.yml --tags jenkins`. A branch name can be set there to test before a release.
 - **Secrets:** `jenkins_secrets` in `roles/jenkins/defaults/main.yml` maps each `${NAME}` of the JCasC file to a value in Ansible Vault. Ansible places them in `/opt/jenkins/secrets` (read-only in the container as `/run/secrets`) and restarts Jenkins when a value changes.
 - **New container** (new platform version or new server): Ansible restarts Jenkins once, because Jenkins loads the jobs created by JCasC only at the next start.
-- **After a rebuild of `jenkins`:** configuration, credentials and the job come back by themselves; the build history is lost.
+- **After a rebuild of `jenkins`:** configuration, credentials and the jobs come back by themselves; the build history is lost.
 
 ## Cluster (k3s)
 
@@ -174,7 +175,7 @@ Platform passwords are stored only encrypted with Ansible Vault (`group_vars/all
 | Repository | Role |
 |---|---|
 | [atmos-dev](https://github.com/Kernel-Club/atmos-dev) | Application and on-premise docs (`docs/on-premise/`) |
-| [atmos-jenkins](https://github.com/Kernel-Club/atmos-jenkins) | Jenkins platform: image, plugins, configuration as code |
-| [atmos-k8s](https://github.com/Kernel-Club/atmos-k8s) | Everything inside the cluster: Helm chart, Flux, monitoring |
+| [atmos-jenkins](https://github.com/Kernel-Club/atmos-jenkins) | Jenkins platform: image, plugins, configuration as code, jobs; full release path |
+| [atmos-k8s](https://github.com/Kernel-Club/atmos-k8s) | Everything inside the cluster: Helm chart, Flux, dev and prod |
 
 Branching: `main` + `feature/*` / `fix/*` with a Pull Request ([branching model](https://github.com/Kernel-Club/atmos-dev/blob/develop/docs/on-premise/branching-model.md)).
